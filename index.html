@@ -9442,6 +9442,16 @@ function v6SupUnblock() {
     }
 })();
 
+/* ===== تشغيل التطبيق من غير إنترنت (كاش الصفحة) ===== */
+(function () {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', function () {
+        try {
+            navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function (e) { try { console.warn('SW register failed:', e && e.message); } catch (x) { } });
+        } catch (e) { }
+    });
+})();
+
 </script>
 </body>
 </html>
