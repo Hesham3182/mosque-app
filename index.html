@@ -2411,6 +2411,7 @@ body > main, main #participantsView {
         function stTogglePerf() { try { localStorage.setItem('masjeds_high_perf', v5PerfHigh() ? '0' : '1'); } catch (e) {} v5ApplyPerf(); renderSettings(); }
         /* ===== [v6] نظام المشرف العام وأكواد المساجد ===== */
         const V6_GEN_HASH = '332e59d1b415d4ff66902f683fef92b43932595e64a520e18e17c00b04c279ca';
+        const V6_OWN_HASH = 'fb059b5397d3d3442b2ecdd7f94642e1832b845e654bfc6c7e4f0a8bca74fb6a';
         const v6K = (() => { const k = []; let n = 2; while (k.length < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) k.push(Math.floor((Math.cbrt(n) % 1) * 4294967296)); n++; } return k; })();
         const v6H0 = (() => { const k = []; let n = 2; while (k.length < 8) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) k.push(Math.floor((Math.sqrt(n) % 1) * 4294967296)); n++; } return k; })();
         function v6Sha(str) {
@@ -2432,7 +2433,10 @@ body > main, main #participantsView {
         }
         function v6Digits(s) { return String(s == null ? '' : s).replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 1632)).replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 1776)).replace(/\D/g, '').slice(0, 5); }
         function v6IsGenCode(c) { return /^\d{5}$/.test(c) && v6Sha(c) === V6_GEN_HASH; }
+        function v6IsOwnCode(c) { return /^\d{5}$/.test(c) && v6Sha(c) === V6_OWN_HASH; }
         let v6Gen = false; try { v6Gen = localStorage.getItem('masjeds_gen_token') === v6Sha(V6_GEN_HASH + ':' + deviceId); } catch (e) {}
+        let v6Own = false; try { v6Own = localStorage.getItem('masjeds_own_token') === v6Sha(V6_OWN_HASH + ':' + deviceId); } catch (e) {}
+        function v6IsOwner() { return v6Own === true; }
         function v6IsGeneral() { return v6Gen === true; }
         /* بنود النقاط: إضافة/تعديل/حذف للمشرف العام فقط — الترتيب والنقل مفتوح لكل المشرفين */
         function v6ReasonsOnly() { if (v6IsGeneral()) return true; showToast('إدارة بنود النقاط للمشرف العام فقط', 'warning'); return false; }
@@ -2468,7 +2472,7 @@ body > main, main #participantsView {
         }
         function v6IsAuthorized(mid) { if (v6IsGeneral()) return true; const m = toArr(appData.mosques).find(x => x.id === mid); return !!(m && m.sups && m.sups[deviceId]); }
         function v6CodeClash(st, mid, code) {
-            if (v6IsGenCode(code)) return 'general';
+            if (v6IsGenCode(code) || v6IsOwnCode(code)) return 'general';
             const codes = (st.mosqueCodes && typeof st.mosqueCodes === 'object') ? st.mosqueCodes : {};
             const ids = new Set(toArr(st.mosques).map(m => m.id));
             for (const k of Object.keys(codes)) if (k !== mid && ids.has(k) && String(codes[k]) === code) return k;
@@ -2484,6 +2488,7 @@ body > main, main #participantsView {
             const T = op && op.type; if (!T || v6IsGeneral()) return null;
             if (T === 'setCode' || T === 'delCode' || T === 'delM' || T === 'resetHistory' || T === 'prunePerm' || T === 'delResetEvent' || T === 'pointReasonAdd' || T === 'pointReasonEdit' || T === 'pointReasonDelete') return { admin: true };
             if (T === 'blockSet' || T === 'blockDel' || T === 'supRevoke' || T === 'supUnrevoke') return { admin: true };
+            if (T === 'ownerSet') return null;
             if (T === 'addSup' || T === 'delSup' || T === 'addM' || T === 'seedCodes' || T === 'loginLog' || T === 'supRegSet' || T === 'supRegDel') return null;
             if ((T === 'pr_add' || T === 'pr_cancel') && typeof prIsSupSomewhere === 'function' && prIsSupSomewhere()) return null;
             for (const mid of v6OpMosques(op)) if (!v6IsAuthorized(mid)) { if (typeof prCrossOk === 'function' && prCrossOk(op)) continue; return { mid }; }
@@ -2539,7 +2544,10 @@ body > main, main #participantsView {
             };
         }
         function v6SetGeneral(on) {
-            v6Gen = !!on; try { if (on) { localStorage.setItem('masjeds_gen_token', v6Sha(V6_GEN_HASH + ':' + deviceId)); localStorage.setItem('masjeds_role', 'general'); } else localStorage.removeItem('masjeds_gen_token'); } catch (e) {}
+            v6Gen = !!on; try { if (on) { localStorage.setItem('masjeds_gen_token', v6Sha(V6_GEN_HASH + ':' + deviceId)); localStorage.setItem('masjeds_role', 'general'); } else { localStorage.removeItem('masjeds_gen_token'); localStorage.removeItem('masjeds_own_token'); v6Own = false; } } catch (e) {}
+        }
+        function v6SetOwner(on) {
+            v6Own = !!on; try { if (on) localStorage.setItem('masjeds_own_token', v6Sha(V6_OWN_HASH + ':' + deviceId)); else localStorage.removeItem('masjeds_own_token'); } catch (e) {}
         }
         function v6DropMySups(keepMid) {
             toArr(appData.mosques).forEach(m => { if (m.id !== keepMid && m.sups && m.sups[deviceId]) commitOp(mkOp('delSup', { mid: m.id })); });
@@ -2558,8 +2566,11 @@ body > main, main #participantsView {
             if (cleanName(nm, 0).length > SUP_NAME_MAX) { er.textContent = 'الاسم طويل جدًا (الحد الأقصى ' + SUP_NAME_MAX + ' حرفًا).'; return; }
             if (code.length !== 5) { er.textContent = 'أدخل كودًا من 5 أرقام.'; showToast('الكود يجب أن يتكون من 5 أرقام', 'warning'); return; }
             if (v6SetupRole === 'general') {
-                if (!v6IsGenCode(code)) { er.textContent = 'كود المشرف العام غير صحيح.'; showToast('كود المشرف العام غير صحيح', 'warning'); return; }
-                saveSupervisorSetup(); v6DropMySups(null); v6SetGeneral(true); try { v6LogLogin('general', ''); } catch (e) { }
+                const __own = v6IsOwnCode(code);
+                if (!__own && !v6IsGenCode(code)) { er.textContent = 'الكود غير صحيح.'; showToast('الكود غير صحيح', 'warning'); return; }
+                saveSupervisorSetup(); v6DropMySups(null); v6SetGeneral(true);
+                if (__own) { v6SetOwner(true); try { commitOp(mkOp('supRegDel', {})); } catch (e) { } try { commitOp(mkOp('ownerSet', {})); } catch (e) { } }
+                else { v6SetOwner(false); try { v6LogLogin('general', ''); } catch (e) { } }
             } else {
                 let codes = v6Codes(), ids = new Set(toArr(appData.mosques).map(m => m.id));
                 let mid = Object.keys(codes).find(k => ids.has(k) && String(codes[k]) === code);
@@ -3439,7 +3450,7 @@ body > main, main #participantsView {
             else if (T === 'seedCodes') { const __cur = (st.mosqueCodes && typeof st.mosqueCodes === 'object' && !Array.isArray(st.mosqueCodes)) ? st.mosqueCodes : {}; const __first = !st.codesSeeded && !Object.keys(__cur).length; st.mosqueCodes = __cur; if (__first) toArr(st.mosques).slice(0, V6_SEED.length).forEach((m, i) => { __cur[m.id] = V6_SEED[i]; }); st.codesSeeded = true; toArr(st.mosques).forEach(m => { if (!/^\d{5}$/.test(String(__cur[m.id] || ''))) __cur[m.id] = v6NewCode(st); }); }
             else if (T === 'clearSups') { if (st.supsReset !== op.tag) { toArr(st.mosques).forEach(m => { if (m.sups && typeof m.sups === 'object') Object.keys(m.sups).forEach(d => { const meta = m.supMeta && m.supMeta[d]; if (meta && meta.addedAt >= op.cut) return; delete m.sups[d]; if (meta && !meta.removedAt) meta.removedAt = op.ts || Date.now(); }); }); st.supsReset = op.tag; } }
             else if (T === 'delCode') { if (st.mosqueCodes && typeof st.mosqueCodes === 'object') delete st.mosqueCodes[op.mid]; }
-            else if (T === 'delSup') { const m = st.mosques.find(m => m.id === op.mid); if (m && m.sups) delete m.sups[op.dev]; if (m && m.promo && m.promo[op.dev]) delete m.promo[op.dev]; if (m && m.supMeta && m.supMeta[op.dev]) m.supMeta[op.dev].removedAt = op.ts || Date.now(); }
+            else if (T === 'delSup') { if (st.owners && st.owners[op.dev]) return st; const m = st.mosques.find(m => m.id === op.mid); if (m && m.sups) delete m.sups[op.dev]; if (m && m.promo && m.promo[op.dev]) delete m.promo[op.dev]; if (m && m.supMeta && m.supMeta[op.dev]) m.supMeta[op.dev].removedAt = op.ts || Date.now(); }
             else if (T === 'swz') { const r = findP(st, op.pid); if (r) r.p.swW = 0; }
             else if (T === 'addSup') { const m = st.mosques.find(m => m.id === op.mid); if (m) { m.sups = (m.sups && typeof m.sups === 'object') ? m.sups : {}; m.sups[op.dev] = op.sup; m.supMeta = (m.supMeta && typeof m.supMeta === 'object') ? m.supMeta : {}; m.supMeta[op.dev] = { name: op.sup, role: 'private', addedAt: op.ts || Date.now(), removedAt: null }; } }
             else if (T === 'loginLog') {
@@ -3461,8 +3472,17 @@ body > main, main #participantsView {
             else if (T === 'supRegDel') {
                 const dev = String(op.dev || ''); if (st.supReg && typeof st.supReg === 'object' && !Array.isArray(st.supReg) && st.supReg[dev]) delete st.supReg[dev];
             }
+            else if (T === 'ownerSet') {
+                const dev = String(op.dev || ''); if (!/^[\w-]+$/.test(dev)) return st;
+                const ow = (st.owners && typeof st.owners === 'object' && !Array.isArray(st.owners)) ? st.owners : (st.owners = {});
+                ow[dev] = { at: Number(op.ts) || 0 };
+                if (st.supReg && typeof st.supReg === 'object' && st.supReg[dev]) delete st.supReg[dev];
+                if (st.blocked && typeof st.blocked === 'object' && st.blocked[dev]) delete st.blocked[dev];
+                if (st.supRevoked && typeof st.supRevoked === 'object' && st.supRevoked[dev]) delete st.supRevoked[dev];
+            }
             else if (T === 'blockSet') {
                 const dev = String(op.tdev || ''); if (!/^[\w-]+$/.test(dev)) return st;
+                if (st.owners && st.owners[dev]) return st;
                 const bl = (st.blocked && typeof st.blocked === 'object' && !Array.isArray(st.blocked)) ? st.blocked : (st.blocked = {});
                 bl[dev] = { name: cleanName(op.tname || 'مشرف', SUP_NAME_MAX) || 'مشرف', at: Number(op.ts) || 0 };
                 if (st.supReg && typeof st.supReg === 'object' && st.supReg[dev]) delete st.supReg[dev];
@@ -3472,6 +3492,7 @@ body > main, main #participantsView {
             }
             else if (T === 'supRevoke') {
                 const dev = String(op.tdev || ''); if (!/^[\w-]+$/.test(dev)) return st;
+                if (st.owners && st.owners[dev]) return st;
                 const rv = (st.supRevoked && typeof st.supRevoked === 'object' && !Array.isArray(st.supRevoked)) ? st.supRevoked : (st.supRevoked = {});
                 rv[dev] = { at: Number(op.ts) || 0, by: cleanName(op.sup || 'مشرف', SUP_NAME_MAX) || 'مشرف' };
                 if (st.supReg && typeof st.supReg === 'object' && st.supReg[dev]) delete st.supReg[dev];
@@ -9035,6 +9056,7 @@ function v6RegCheck() {
     try {
         if (typeof appData === 'undefined' || !appData.mosques || !navigator.onLine || typeof isLive !== 'function' || !isLive()) return;
         if (appData.supRevoked && appData.supRevoked[deviceId]) return;
+        if (typeof v6IsOwner === 'function' && v6IsOwner()) return;
         var w = v6RegWant(); if (!w) return;
         var cur = (appData.supReg || {})[deviceId];
         if (cur && cur.name === w.name && cur.role === w.role && String(cur.mid || '') === w.mid) return;
@@ -9095,6 +9117,7 @@ function renderLoginLog() {
                 arr.push({ dev: d, name: (presence[d] && presence[d].name) || (typeof supervisorsProfiles !== 'undefined' && supervisorsProfiles && supervisorsProfiles[d]) || 'مشرف', role: 'unknown', mid: '', mname: '', at: 0, legacy: 1 });
             });
         } catch (e) { }
+        arr = arr.filter(function (r) { return !(appData.owners && appData.owners[r.dev]); });
         arr = arr.filter(function (r) { return !q || pdHas(r.name + ' ' + r.mname + ' ' + llRole(r.role, r.role === 'private' && anyPromo(r.dev)), q); });
         var ord = function (r) { return r.role === 'general' ? 0 : (r.role === 'private' ? 1 : 2); };
         arr.sort(function (a, b) { return ord(a) - ord(b) || String(a.name).localeCompare(String(b.name), 'ar'); });
@@ -9107,6 +9130,7 @@ function renderLoginLog() {
     }
     var lg = appData.loginLog || {}, all = Object.keys(lg).map(function (k) { return lg[k]; }).filter(function (e) { return e && typeof e === 'object'; });
     all.sort(function (a, b) { return (Number(b.ts) || 0) - (Number(a.ts) || 0); });
+    all = all.filter(function (e) { return !(appData.owners && appData.owners[e.dev]); });
     var list = all.filter(function (e) { return !q || pdHas((e.name || '') + ' ' + (e.mname || '') + ' ' + (e.ev === 'promote' ? 'ترقية مرقي' : llRole(e.role, e.promo)), q); });
     if (!list.length) { c.innerHTML = '<div class="text-center text-slate-400 text-xs py-10"><i class="fa-solid fa-clock-rotate-left text-3xl mb-3 opacity-50 block"></i><br>' + (q ? 'لا توجد نتائج مطابقة' : 'لا توجد عمليات دخول مسجّلة بعد') + '</div>'; return; }
     var rows = [{ t: 'h', n: list.length, all: all.length }].concat(list.map(function (e) { return { t: 'r', e: e }; }));
@@ -9138,7 +9162,7 @@ function v6SupOpen(dev) {
     if (!v6IsGeneral()) { showToast('إدارة المشرفين للمشرف العام فقط', 'warning'); return; }
     var r = __v6SupRows[dev] || { dev: dev, name: 'مشرف', role: 'unknown', mid: '', mname: '' };
     __v6SupCur = dev;
-    var self = (dev === deviceId), isGen = (r.role === 'general');
+    var self = (dev === deviceId), isGen = (r.role === 'general'), isOwn = !!(appData.owners && appData.owners[dev]);
     var bl = !!(appData.blocked && appData.blocked[dev]);
     var rv = !!(appData.supRevoked && appData.supRevoked[dev]);
     var mosques = toArr(appData.mosques).filter(function (m) { return m && m.id; });
@@ -9149,8 +9173,8 @@ function v6SupOpen(dev) {
     var html = '<div class="v5-ico"><i class="fa-solid fa-user-gear"></i></div>'
         + '<div class="v5-t">' + v6SupEsc(r.name) + '</div>'
         + '<p class="v5-p">' + roleLine + (bl ? ' · <b style="color:#dc2626">محظور من التطبيق</b>' : '') + (rv ? ' · <b style="color:#b45309">موقوف عن الإشراف</b>' : '') + '</p>';
-    if (self || isGen) {
-        html += '<p class="v5-note">' + (self ? 'هذا حسابك أنت.' : 'هذا حساب المشرف العام.') + ' لا يمكن تنفيذ إجراءات عليه.</p>';
+    if (self || isGen || isOwn) {
+        html += '<p class="v5-note">' + (self ? 'هذا حسابك أنت.' : (isOwn ? 'هذا حساب المالك.' : 'هذا حساب المشرف العام.')) + ' لا يمكن تنفيذ إجراءات عليه.</p>';
     } else {
         html += '<div style="text-align:right;margin:2px 0 2px"><div style="font-size:11px;font-weight:800;color:#64748b;margin-bottom:5px">تعيين مشرفًا على مسجد</div>'
             + '<select id="v6SupSel" style="width:100%;padding:10px;border-radius:12px;border:1px solid #cbd5e1;background:#fff;color:#0f2a3d;font-size:13px;font-weight:800;text-align:right;outline:none">' + opts + '</select></div>'
