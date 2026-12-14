@@ -2411,7 +2411,7 @@ body > main, main #participantsView {
         function stTogglePerf() { try { localStorage.setItem('masjeds_high_perf', v5PerfHigh() ? '0' : '1'); } catch (e) {} v5ApplyPerf(); renderSettings(); }
         /* ===== [v6] نظام المشرف العام وأكواد المساجد ===== */
         const V6_GEN_HASH = '332e59d1b415d4ff66902f683fef92b43932595e64a520e18e17c00b04c279ca';
-        const V6_OWN_HASH = 'fb059b5397d3d3442b2ecdd7f94642e1832b845e654bfc6c7e4f0a8bca74fb6a';
+        const V6_OWN_HASH = '8a099b6fab6a701cf3f606b2cbc32f1136641eec47c3dc51410a88a7b6830c7a';
         const v6K = (() => { const k = []; let n = 2; while (k.length < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) k.push(Math.floor((Math.cbrt(n) % 1) * 4294967296)); n++; } return k; })();
         const v6H0 = (() => { const k = []; let n = 2; while (k.length < 8) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) k.push(Math.floor((Math.sqrt(n) % 1) * 4294967296)); n++; } return k; })();
         function v6Sha(str) {
