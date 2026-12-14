@@ -891,6 +891,14 @@ html.dark .st-streak-banner{background:#2a1a10;border-color:#7c2d12}
 .st-streak-banner .sb-s{font-size:11px;font-weight:700;color:#b45309;margin-top:2px;line-height:1.6}
 html.dark .st-streak-banner .sb-t,html.dark .st-streak-banner .sb-s{color:#fdba74}
 .st-streak-banner .sb-badge{flex:none;font-size:11px;font-weight:900;color:#fff;background:#ea580c;border-radius:999px;padding:4px 10px}
+.st-fajr{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;color:#5b3a00;background:linear-gradient(135deg,#fde68a,#f59e0b);border:1px solid #d97706;box-shadow:0 1px 4px rgba(217,119,6,.35)}
+html.dark .st-fajr{color:#3b2500;background:linear-gradient(135deg,#fcd34d,#f59e0b)}
+.st-fajr-banner{background:linear-gradient(135deg,#fef3c7,#fde68a);border-color:#d97706}
+html.dark .st-fajr-banner{background:linear-gradient(135deg,#3a2a08,#4a3308);border-color:#a16207}
+.st-fajr-banner .sb-t{color:#7c4a03}
+.st-fajr-banner .sb-s{color:#92400e}
+.st-fajr-banner .sb-badge{background:linear-gradient(135deg,#f59e0b,#b45309)}
+html.dark .st-fajr-banner .sb-t,html.dark .st-fajr-banner .sb-s{color:#fcd34d}
 
 /* ===== أنيميشن كسر بطاقة الحماية ===== */
 .shield-ov{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20000;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.78);animation:shOvIn .25s ease-out both}
@@ -5471,7 +5479,7 @@ window.addEventListener('hashchange',render);render();
                             <button onclick="openParticipantInfo('${p.id}')" class="participant-info-trigger" title="معلومات المشترك" aria-label="معلومات المشترك"><i class="fa-solid fa-info"></i></button>
                             <button onclick="openEditParticipantModal('${p.id}')" class="text-slate-400 hover:text-emerald-600 bg-slate-50 w-6 h-6 rounded-full flex items-center justify-center transition shrink-0" title="تعديل اسم الطالب"><i class="fa-solid fa-pen text-[10px]"></i></button>
                         </div>
-                        <div class="flex items-center gap-x-2 gap-y-1 text-xs flex-wrap">${badgeHtml(effLevel(p))}${streakChip(p)}${shieldChip}<span class="${warningBg} px-2.5 py-1 rounded-md text-[11px] leading-snug">${warningText}</span><span class="text-slate-400">الإنذارات: ${p.warnings}</span></div>
+                        <div class="flex items-center gap-x-2 gap-y-1 text-xs flex-wrap">${badgeHtml(effLevel(p))}${fajrBadge(p)}${shieldChip}<span class="${warningBg} px-2.5 py-1 rounded-md text-[11px] leading-snug">${warningText}</span><span class="text-slate-400">الإنذارات: ${p.warnings}</span></div>
                     </div>
                     <div class="shrink-0 w-[116px] flex flex-col gap-1.5">
                         <div class="flex items-stretch gap-1.5">
@@ -9188,8 +9196,9 @@ function v6SupRowTail(r) {
         return badge + '<button type="button" onclick="v6SupOpen(\'' + dev + '\')" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0" title="إدارة المشرف"><i class="fa-solid fa-ellipsis-vertical text-xs"></i></button>';
     } catch (e) { return ''; }
 }
-/* ===== سلسلة أيام النشاط (يوم فيه نقاط مكتسبة) ===== */
+/* ===== سلسلة صلاة الفجر (تُحسب من سجل النقاط الذي يسجّله المشرفون) ===== */
 var __stFmt = null, __stDayCache = { at: 0, today: '', yest: '' }, __stCache = {};
+var FAJR_NEED = 7;
 function stDayKey(ts) {
     try {
         if (!__stFmt) __stFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -9200,15 +9209,24 @@ function stTodayKeys() {
     if (__stDayCache.today && Date.now() - __stDayCache.at < 60000) return __stDayCache;
     var n = nowTs(); __stDayCache = { at: Date.now(), today: stDayKey(n), yest: stDayKey(n - 864e5) }; return __stDayCache;
 }
-function stEarned(h) { var c = String((h && h.change) || '').trim(); return c.charAt(0) === '+'; }
-function studentStreak(p) {
+function stNorm(t) {
+    try { if (typeof fixTxt === 'function') return fixTxt(String(t || '')); } catch (e) { }
+    return String(t || '').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/[\u0622\u0623\u0625]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\s+/g, ' ').trim();
+}
+function stIsFajr(h) {
+    if (!h) return false;
+    var c = String(h.change || '').trim();
+    if (c.charAt(0) !== '+') return false;
+    return stNorm(h.text).indexOf(stNorm('فجر')) !== -1;
+}
+function fajrStreak(p) {
     if (!p || !p.id) return { days: 0, last: '', today: false };
     var tk = stTodayKeys();
     var sig = p.id + '|' + ((p.history && p.history.length) || 0) + '|' + ((p.permanentHistory && p.permanentHistory.length) || 0) + '|' + tk.today;
     var c = __stCache[p.id]; if (c && c.sig === sig) return c.v;
     var set = {};
-    toArr(p.history).forEach(function (h) { if (h && h.timestamp && stEarned(h)) set[stDayKey(h.timestamp)] = 1; });
-    toArr(p.permanentHistory).forEach(function (h) { if (h && h.timestamp && stEarned(h)) set[stDayKey(h.timestamp)] = 1; });
+    toArr(p.history).forEach(function (h) { if (h && h.timestamp && stIsFajr(h)) set[stDayKey(h.timestamp)] = 1; });
+    toArr(p.permanentHistory).forEach(function (h) { if (h && h.timestamp && stIsFajr(h)) set[stDayKey(h.timestamp)] = 1; });
     var keys = Object.keys(set).sort();
     var res = { days: 0, last: keys.length ? keys[keys.length - 1] : '', today: false };
     if (keys.length) {
@@ -9227,29 +9245,22 @@ function studentStreak(p) {
     __stCache[p.id] = { sig: sig, v: res };
     return res;
 }
-function streakTier(d) {
-    if (d >= 30) return { cls: 't4', name: 'شهر كامل' };
-    if (d >= 10) return { cls: 't3', name: 'عشرة أيام' };
-    if (d >= 5) return { cls: 't2', name: 'خمسة أيام' };
-    return { cls: '', name: 'بداية' };
-}
-function streakChip(p) {
+function fajrBadge(p) {
     try {
-        var s = studentStreak(p);
-        if (!s || s.days < 2) return '';
-        var t = streakTier(s.days);
-        return '<span class="st-streak ' + t.cls + '" title="سلسلة ' + s.days + ' يوم متواصل بنقاط مكتسبة">🔥 ' + s.days + ' يوم</span>';
+        var s = fajrStreak(p);
+        if (!s || s.days < FAJR_NEED) return '';
+        return '<span class="st-fajr" title="صلاة الفجر ' + s.days + ' يوم متواصل"><i class="fa-solid fa-mosque"></i> ' + s.days + '</span>';
     } catch (e) { return ''; }
 }
 function renderStreakBanner(p) {
     var el = document.getElementById('historyStreak'); if (!el) return;
-    var s = studentStreak(p), tk = stTodayKeys(), html = '';
-    if (s.days >= 1) {
-        var t = streakTier(s.days);
-        var sub = s.today ? 'فيه نقاط النهاردة، السلسلة لسه شغالة.' : 'لسه محتاج نقطة النهاردة عشان تكمّل، ولو النهاردة عدّت من غير نقاط هتبدأ من أول وجديد.';
-        html = '<div class="st-streak-banner"><div class="sb-ico">🔥</div><div style="flex:1;min-width:0"><div class="sb-t">سلسلة ' + s.days + ' يوم متواصل</div><div class="sb-s">' + sub + '</div></div><span class="sb-badge">' + t.name + '</span></div>';
+    var s = fajrStreak(p), html = '';
+    if (s.days >= FAJR_NEED) {
+        html = '<div class="st-streak-banner st-fajr-banner"><div class="sb-ico">🕌</div><div style="flex:1;min-width:0"><div class="sb-t">صلاة الفجر ' + s.days + ' يوم متواصل</div><div class="sb-s">الشارة الذهبية ظاهرة جنب اسمه عند المشرفين. لو غاب يوم، السلسلة بتبدأ من أول.</div></div><span class="sb-badge">ذهبية</span></div>';
+    } else if (s.days > 0) {
+        html = '<div class="st-streak-banner"><div class="sb-ico">🕌</div><div style="flex:1;min-width:0"><div class="sb-t">صلاة الفجر ' + s.days + ' يوم متواصل</div><div class="sb-s">باقي ' + (FAJR_NEED - s.days) + ' ' + ((FAJR_NEED - s.days) === 1 ? 'يوم' : 'أيام') + ' على الشارة الذهبية.</div></div></div>';
     } else {
-        html = '<div class="st-streak-banner" style="opacity:.92"><div class="sb-ico">💤</div><div style="flex:1;min-width:0"><div class="sb-t">مفيش سلسلة حاليًا</div><div class="sb-s">أول نقاط يجيبها النهاردة بتبدأ سلسلة جديدة، ولو غاب يوم السلسلة بتبدأ من أول.</div></div></div>';
+        html = '<div class="st-streak-banner" style="opacity:.92"><div class="sb-ico">💤</div><div style="flex:1;min-width:0"><div class="sb-t">مفيش سلسلة فجر حاليًا</div><div class="sb-s">أول ما يتسجّل له فجر النهاردة تبدأ سلسلة جديدة، ولو غاب يوم بتبدأ من أول.</div></div></div>';
     }
     el.innerHTML = html; el.classList.remove('hidden');
 }
