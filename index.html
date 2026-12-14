@@ -876,6 +876,15 @@ html.dark .pt-opt .pt-undo{color:inherit}
 .st-debt{background:#ffe4e6;color:#9f1239;border:1px solid #fda4af}
 html.dark .st-shield{background:#0c3a52;color:#bae6fd;border-color:#0e7490}
 html.dark .st-debt{background:#4c1424;color:#fecdd3;border-color:#9f1239}
+/* ===== يوم تسجيل النقاط ===== */
+.pt-dayrow{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:6px 8px;border-radius:12px;background:#f1f5f9;border:1px solid #e2e8f0}
+.pt-dayrow.past{background:#fef3c7;border-color:#fcd34d}
+.pt-daylbl{font-size:11px;font-weight:800;color:#475569;display:flex;align-items:center;gap:5px;flex:none}
+.pt-daysel{flex:1;min-width:0;font-size:11px;font-weight:800;padding:5px 8px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#0f2a3d;outline:none}
+html.dark .pt-dayrow{background:#0b1c2b;border-color:#27425a}
+html.dark .pt-dayrow.past{background:#3a2a08;border-color:#a16207}
+html.dark .pt-daylbl{color:#a9b7c6}
+html.dark .pt-daysel{background:#10263a;color:#e8eef4;border-color:#27425a}
 /* ===== سلسلة الأيام والشارات ===== */
 .st-streak{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:800;background:#fff7ed;color:#9a3412;border:1px solid #fdba74}
 .st-streak.t2{background:#ffedd5;border-color:#fb923c}
@@ -5280,10 +5289,10 @@ window.addEventListener('hashchange',render);render();
             return `<div class="pt-bar"><div class="pt-sum">${items.length} ${items.length === 1 ? 'بند' : 'بنود'}${totalCnt !== items.length ? ' (' + totalCnt + ' مرّة)' : ''} — الصافي: <span dir="ltr">${netTxt}</span> نقطة</div><button type="button" class="pt-no" onclick="cancelCardSel('${pid}')">إلغاء</button><button type="button" class="pt-ok" onclick="confirmCardPoints('${pid}')">تأكيد</button></div>`;
         }
         function ptInner(pid) {
-            if (ptLayout() === 'box') return `<div class="grid grid-cols-2 gap-2"><button onclick="pickReason('${pid}', 'add')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3 rounded-xl shadow-sm transition">+ زيادة النقاط</button><button onclick="pickReason('${pid}', 'sub')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm py-3 rounded-xl shadow-sm transition">- نقص النقاط</button></div>`;
+            if (ptLayout() === 'box') return ptDayRow(pid) + `<div class="grid grid-cols-2 gap-2"><button onclick="pickReason('${pid}', 'add')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3 rounded-xl shadow-sm transition">+ زيادة النقاط</button><button onclick="pickReason('${pid}', 'sub')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm py-3 rounded-xl shadow-sm transition">- نقص النقاط</button></div>`;
             const A = splitReasons('add'), S = splitReasons('sub'), more = cardMore.has(pid);
             // في الـ RTL: العمود الأول يظهر يمين (الزيادة) والثاني يسار (النقص)
-            let h = `<div class="pt-cols"><div class="pt-col point-reorder-list" data-point-reorder-list="add">${A.main.map(x => ptItemHtml(pid, 'add', x)).join('')}</div><div class="pt-col point-reorder-list" data-point-reorder-list="sub">${S.main.map(x => ptItemHtml(pid, 'sub', x)).join('')}</div></div>`;
+            let h = ptDayRow(pid) + `<div class="pt-cols"><div class="pt-col point-reorder-list" data-point-reorder-list="add">${A.main.map(x => ptItemHtml(pid, 'add', x)).join('')}</div><div class="pt-col point-reorder-list" data-point-reorder-list="sub">${S.main.map(x => ptItemHtml(pid, 'sub', x)).join('')}</div></div>`;
             h += `<div class="pt-morewrap"><button type="button" class="pt-more" onclick="toggleCardMore('${pid}')">${more ? 'عرض أقل <i class="fa-solid fa-chevron-up text-[10px]"></i>' : 'عرض المزيد <i class="fa-solid fa-chevron-down text-[10px]"></i>'}</button></div>`;
             if (more) {
                 h += `<div class="pt-extra"><div class="pt-hd">بنود إضافية</div><div class="pt-cols"><div class="pt-col point-reorder-list" data-point-reorder-list="add">${A.rest.map(x => ptItemHtml(pid, 'add', x)).join('')}</div><div class="pt-col point-reorder-list" data-point-reorder-list="sub">${S.rest.map(x => ptItemHtml(pid, 'sub', x)).join('')}</div></div><div class="pt-mng"><button type="button" onclick="manageReasons('add','${pid}')">إدارة بنود الزيادة</button><button type="button" onclick="manageReasons('sub','${pid}')">إدارة بنود النقص</button></div></div>`;
@@ -9264,6 +9273,58 @@ function renderStreakBanner(p) {
     }
     el.innerHTML = html; el.classList.remove('hidden');
 }
+/* ===== يوم تسجيل النقاط: المشرف يختار اليوم اللي النقاط بتتحسب عليه ===== */
+var __addDay = {};
+function stDayList(n) {
+    var out = [], base = nowTs();
+    for (var i = 0; i < n; i++) {
+        var ts = base - i * 864e5, key = stDayKey(ts);
+        if (out.some(function (x) { return x.key === key; })) continue;
+        out.push({ key: key, ts: ts });
+    }
+    return out;
+}
+function stDayLabel(key, i) {
+    try {
+        var p = key.split('-'), ts = Date.UTC(+p[0], +p[1] - 1, +p[2], 12);
+        var wd = new Date(ts).toLocaleDateString('ar-EG', { weekday: 'long', timeZone: 'Africa/Cairo' });
+        return (i === 0 ? 'النهاردة · ' : (i === 1 ? 'أمس · ' : '')) + wd + ' ' + (+p[2]) + '/' + (+p[1]);
+    } catch (e) { return key; }
+}
+function ptDayRow(pid) {
+    var tk = stTodayKeys(), cur = __addDay[pid] || tk.today, past = (cur !== tk.today);
+    var opts = stDayList(21).map(function (d, i) {
+        return '<option value="' + d.key + '"' + (d.key === cur ? ' selected' : '') + '>' + stDayLabel(d.key, i) + '</option>';
+    }).join('');
+    return '<div class="pt-dayrow' + (past ? ' past' : '') + '"><span class="pt-daylbl"><i class="fa-regular fa-calendar-days"></i> يوم التسجيل</span><select class="pt-daysel" onchange="setAddDay(\'' + pid + '\', this.value)">' + opts + '</select></div>';
+}
+function setAddDay(pid, key) {
+    try {
+        var tk = stTodayKeys();
+        if (!key || key === tk.today) delete __addDay[pid]; else __addDay[pid] = key;
+        refreshPtPanel(pid);
+    } catch (e) { }
+}
+function __dayStamp(pid) {
+    var key = __addDay[pid]; if (!key) return null;
+    var tk = stTodayKeys(); if (key === tk.today) return null;
+    var p = key.split('-'), ts = Date.UTC(+p[0], +p[1] - 1, +p[2], 12, 0, 0);
+    var ds = ''; try { ds = new Date(ts).toLocaleString('ar-EG', window.__TZO()); } catch (e) { ds = key; }
+    return { ts: ts, date: ds, day: key };
+}
+(function () {
+    var orig = window.commitOp;
+    if (typeof orig !== 'function') return;
+    window.commitOp = function (op) {
+        try {
+            if (op && op.type === 'pts' && op.pid) {
+                var st = __dayStamp(op.pid);
+                if (st) { op.ts = st.ts; op.date = st.date; op.day = st.day; }
+            }
+        } catch (e) { }
+        return orig.apply(this, arguments);
+    };
+})();
 function v6SupCloseSheet() { var x = document.getElementById('v6SupSheet'); if (x) x.remove(); }
 function v6SupOpen(dev) {
     if (!v6IsGeneral()) { showToast('إدارة المشرفين للمشرف العام فقط', 'warning'); return; }
