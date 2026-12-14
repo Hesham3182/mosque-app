@@ -876,6 +876,21 @@ html.dark .pt-opt .pt-undo{color:inherit}
 .st-debt{background:#ffe4e6;color:#9f1239;border:1px solid #fda4af}
 html.dark .st-shield{background:#0c3a52;color:#bae6fd;border-color:#0e7490}
 html.dark .st-debt{background:#4c1424;color:#fecdd3;border-color:#9f1239}
+/* ===== سلسلة الأيام والشارات ===== */
+.st-streak{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:800;background:#fff7ed;color:#9a3412;border:1px solid #fdba74}
+.st-streak.t2{background:#ffedd5;border-color:#fb923c}
+.st-streak.t3{background:#fee2e2;color:#991b1b;border-color:#f87171}
+.st-streak.t4{background:#fef9c3;color:#854d0e;border-color:#fde047}
+html.dark .st-streak{background:#3b1d0e;color:#fdba74;border-color:#7c2d12}
+html.dark .st-streak.t3{background:#4c1424;color:#fecdd3;border-color:#9f1239}
+html.dark .st-streak.t4{background:#3f3410;color:#fde047;border-color:#a16207}
+.st-streak-banner{display:flex;align-items:center;gap:10px;border-radius:14px;padding:10px 12px;background:#fff7ed;border:1px solid #fdba74}
+html.dark .st-streak-banner{background:#2a1a10;border-color:#7c2d12}
+.st-streak-banner .sb-ico{font-size:22px;line-height:1;flex:none}
+.st-streak-banner .sb-t{font-size:13px;font-weight:900;color:#9a3412}
+.st-streak-banner .sb-s{font-size:11px;font-weight:700;color:#b45309;margin-top:2px;line-height:1.6}
+html.dark .st-streak-banner .sb-t,html.dark .st-streak-banner .sb-s{color:#fdba74}
+.st-streak-banner .sb-badge{flex:none;font-size:11px;font-weight:900;color:#fff;background:#ea580c;border-radius:999px;padding:4px 10px}
 
 /* ===== أنيميشن كسر بطاقة الحماية ===== */
 .shield-ov{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20000;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.78);animation:shOvIn .25s ease-out both}
@@ -1842,6 +1857,7 @@ body > main, main #participantsView {
                 <div class="min-w-0"><h3 id="historyModalTitle" class="font-bold text-slate-800 dark:text-slate-100 text-base">سجل الطالب</h3><p class="text-xs text-slate-500 dark:text-slate-400 mt-1">متابعة جميع حركات النقاط</p></div>
                 <button onclick="closeHistoryModal()" aria-label="إغلاق السجل" class="shrink-0 w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><i class="fa-solid fa-xmark"></i></button>
             </div>
+            <div id="historyStreak" class="hidden"></div>
             <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                 <button id="historyRecentTab" onclick="switchStudentHistoryTab('recent')" class="history-tab px-2 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm"><i class="fa-solid fa-clock-rotate-left ml-1"></i> آخر 15</button>
                 <button id="historyAllTab" onclick="switchStudentHistoryTab('all')" class="history-tab px-2 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"><i class="fa-solid fa-box-archive ml-1"></i> دائم</button>
@@ -5455,7 +5471,7 @@ window.addEventListener('hashchange',render);render();
                             <button onclick="openParticipantInfo('${p.id}')" class="participant-info-trigger" title="معلومات المشترك" aria-label="معلومات المشترك"><i class="fa-solid fa-info"></i></button>
                             <button onclick="openEditParticipantModal('${p.id}')" class="text-slate-400 hover:text-emerald-600 bg-slate-50 w-6 h-6 rounded-full flex items-center justify-center transition shrink-0" title="تعديل اسم الطالب"><i class="fa-solid fa-pen text-[10px]"></i></button>
                         </div>
-                        <div class="flex items-center gap-x-2 gap-y-1 text-xs flex-wrap">${badgeHtml(effLevel(p))}${shieldChip}<span class="${warningBg} px-2.5 py-1 rounded-md text-[11px] leading-snug">${warningText}</span><span class="text-slate-400">الإنذارات: ${p.warnings}</span></div>
+                        <div class="flex items-center gap-x-2 gap-y-1 text-xs flex-wrap">${badgeHtml(effLevel(p))}${streakChip(p)}${shieldChip}<span class="${warningBg} px-2.5 py-1 rounded-md text-[11px] leading-snug">${warningText}</span><span class="text-slate-400">الإنذارات: ${p.warnings}</span></div>
                     </div>
                     <div class="shrink-0 w-[116px] flex flex-col gap-1.5">
                         <div class="flex items-stretch gap-1.5">
@@ -6151,6 +6167,7 @@ window.addEventListener('hashchange',render);render();
             const known = new Set(p.permanentHistory.map(h => h.hid).filter(Boolean));
             p.history.forEach(h => { if (!h.hid || !known.has(h.hid)) p.permanentHistory.push(h); });
             $('historyModalTitle').innerText = `سجل نقاط الطالب: ${p.name}`;
+            try { renderStreakBanner(p); } catch (e) {}
             studentHistoryTab = 'recent';
             historySearchResults = null;
             switchStudentHistoryTab('recent');
@@ -9170,6 +9187,71 @@ function v6SupRowTail(r) {
             : (rv ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">موقوف</span>' : '');
         return badge + '<button type="button" onclick="v6SupOpen(\'' + dev + '\')" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0" title="إدارة المشرف"><i class="fa-solid fa-ellipsis-vertical text-xs"></i></button>';
     } catch (e) { return ''; }
+}
+/* ===== سلسلة أيام النشاط (يوم فيه نقاط مكتسبة) ===== */
+var __stFmt = null, __stDayCache = { at: 0, today: '', yest: '' }, __stCache = {};
+function stDayKey(ts) {
+    try {
+        if (!__stFmt) __stFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+        return __stFmt.format(new Date(Number(ts) || 0));
+    } catch (e) { var d = new Date(Number(ts) || 0); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+}
+function stTodayKeys() {
+    if (__stDayCache.today && Date.now() - __stDayCache.at < 60000) return __stDayCache;
+    var n = nowTs(); __stDayCache = { at: Date.now(), today: stDayKey(n), yest: stDayKey(n - 864e5) }; return __stDayCache;
+}
+function stEarned(h) { var c = String((h && h.change) || '').trim(); return c.charAt(0) === '+'; }
+function studentStreak(p) {
+    if (!p || !p.id) return { days: 0, last: '', today: false };
+    var tk = stTodayKeys();
+    var sig = p.id + '|' + ((p.history && p.history.length) || 0) + '|' + ((p.permanentHistory && p.permanentHistory.length) || 0) + '|' + tk.today;
+    var c = __stCache[p.id]; if (c && c.sig === sig) return c.v;
+    var set = {};
+    toArr(p.history).forEach(function (h) { if (h && h.timestamp && stEarned(h)) set[stDayKey(h.timestamp)] = 1; });
+    toArr(p.permanentHistory).forEach(function (h) { if (h && h.timestamp && stEarned(h)) set[stDayKey(h.timestamp)] = 1; });
+    var keys = Object.keys(set).sort();
+    var res = { days: 0, last: keys.length ? keys[keys.length - 1] : '', today: false };
+    if (keys.length) {
+        var last = res.last; res.today = (last === tk.today);
+        if (last === tk.today || last === tk.yest) {
+            var days = 1, cur = Date.parse(last + 'T00:00:00Z');
+            while (days < 4000) {
+                var prev = new Date(cur - 864e5).toISOString().slice(0, 10);
+                if (!set[prev]) break;
+                days++; cur = Date.parse(prev + 'T00:00:00Z');
+            }
+            res.days = days;
+        }
+    }
+    if (Object.keys(__stCache).length > 3000) __stCache = {};
+    __stCache[p.id] = { sig: sig, v: res };
+    return res;
+}
+function streakTier(d) {
+    if (d >= 30) return { cls: 't4', name: 'شهر كامل' };
+    if (d >= 10) return { cls: 't3', name: 'عشرة أيام' };
+    if (d >= 5) return { cls: 't2', name: 'خمسة أيام' };
+    return { cls: '', name: 'بداية' };
+}
+function streakChip(p) {
+    try {
+        var s = studentStreak(p);
+        if (!s || s.days < 2) return '';
+        var t = streakTier(s.days);
+        return '<span class="st-streak ' + t.cls + '" title="سلسلة ' + s.days + ' يوم متواصل بنقاط مكتسبة">🔥 ' + s.days + ' يوم</span>';
+    } catch (e) { return ''; }
+}
+function renderStreakBanner(p) {
+    var el = document.getElementById('historyStreak'); if (!el) return;
+    var s = studentStreak(p), tk = stTodayKeys(), html = '';
+    if (s.days >= 1) {
+        var t = streakTier(s.days);
+        var sub = s.today ? 'فيه نقاط النهاردة، السلسلة لسه شغالة.' : 'لسه محتاج نقطة النهاردة عشان تكمّل، ولو النهاردة عدّت من غير نقاط هتبدأ من أول وجديد.';
+        html = '<div class="st-streak-banner"><div class="sb-ico">🔥</div><div style="flex:1;min-width:0"><div class="sb-t">سلسلة ' + s.days + ' يوم متواصل</div><div class="sb-s">' + sub + '</div></div><span class="sb-badge">' + t.name + '</span></div>';
+    } else {
+        html = '<div class="st-streak-banner" style="opacity:.92"><div class="sb-ico">💤</div><div style="flex:1;min-width:0"><div class="sb-t">مفيش سلسلة حاليًا</div><div class="sb-s">أول نقاط يجيبها النهاردة بتبدأ سلسلة جديدة، ولو غاب يوم السلسلة بتبدأ من أول.</div></div></div>';
+    }
+    el.innerHTML = html; el.classList.remove('hidden');
 }
 function v6SupCloseSheet() { var x = document.getElementById('v6SupSheet'); if (x) x.remove(); }
 function v6SupOpen(dev) {
