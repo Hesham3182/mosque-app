@@ -2487,7 +2487,7 @@ body > main, main #participantsView {
         function v6Block(op) {
             const T = op && op.type; if (!T || v6IsGeneral()) return null;
             if (T === 'setCode' || T === 'delCode' || T === 'delM' || T === 'resetHistory' || T === 'prunePerm' || T === 'delResetEvent' || T === 'pointReasonAdd' || T === 'pointReasonEdit' || T === 'pointReasonDelete') return { admin: true };
-            if (T === 'blockSet' || T === 'blockDel' || T === 'supRevoke' || T === 'supUnrevoke') return { admin: true };
+            if (T === 'blockSet' || T === 'blockDel' || T === 'supRevoke' || T === 'supUnrevoke' || T === 'supPurge') return { admin: true };
             if (T === 'ownerSet') return null;
             if (T === 'addSup' || T === 'delSup' || T === 'addM' || T === 'seedCodes' || T === 'loginLog' || T === 'supRegSet' || T === 'supRegDel') return null;
             if ((T === 'pr_add' || T === 'pr_cancel') && typeof prIsSupSomewhere === 'function' && prIsSupSomewhere()) return null;
@@ -3490,11 +3490,19 @@ body > main, main #participantsView {
             else if (T === 'blockDel') {
                 const dev = String(op.tdev || ''); if (st.blocked && typeof st.blocked === 'object' && st.blocked[dev]) delete st.blocked[dev];
             }
+            else if (T === 'supPurge') {
+                const dev = String(op.tdev || ''); if (!/^[\w-]+$/.test(dev)) return st;
+                if (st.owners && st.owners[dev]) return st;
+                toArr(st.mosques).forEach(function (m) { if (!m) return; if (m.sups && m.sups[dev]) delete m.sups[dev]; if (m.supMeta && m.supMeta[dev]) delete m.supMeta[dev]; if (m.promo && m.promo[dev]) delete m.promo[dev]; });
+                if (st.supReg && st.supReg[dev]) delete st.supReg[dev];
+                if (st.supRevoked && st.supRevoked[dev]) delete st.supRevoked[dev];
+                if (st.loginLog && typeof st.loginLog === 'object' && !Array.isArray(st.loginLog)) Object.keys(st.loginLog).forEach(function (k) { const e = st.loginLog[k]; if (e && String(e.dev) === dev) delete st.loginLog[k]; });
+            }
             else if (T === 'supRevoke') {
                 const dev = String(op.tdev || ''); if (!/^[\w-]+$/.test(dev)) return st;
                 if (st.owners && st.owners[dev]) return st;
                 const rv = (st.supRevoked && typeof st.supRevoked === 'object' && !Array.isArray(st.supRevoked)) ? st.supRevoked : (st.supRevoked = {});
-                rv[dev] = { at: Number(op.ts) || 0, by: cleanName(op.sup || 'مشرف', SUP_NAME_MAX) || 'مشرف' };
+                rv[dev] = { at: Number(op.ts) || 0, by: cleanName(op.sup || 'مشرف', SUP_NAME_MAX) || 'مشرف', name: cleanName(op.tname || '', SUP_NAME_MAX) };
                 if (st.supReg && typeof st.supReg === 'object' && st.supReg[dev]) delete st.supReg[dev];
             }
             else if (T === 'supUnrevoke') {
@@ -9050,7 +9058,8 @@ function v6RegWant() {
     if (!nm) return null;
     if (v6IsGeneral()) return { name: cleanName(nm, SUP_NAME_MAX), role: 'general', mid: '', mname: '' };
     var mo = toArr(appData.mosques).find(function (m) { return m && m.sups && m.sups[deviceId]; });
-    return { name: cleanName(nm, SUP_NAME_MAX), role: 'private', mid: mo ? mo.id : '', mname: mo ? mo.name : '' };
+    if (!mo) return null;
+    return { name: cleanName(nm, SUP_NAME_MAX), role: 'private', mid: mo.id, mname: mo.name || '' };
 }
 function v6RegCheck() {
     try {
@@ -9117,6 +9126,11 @@ function renderLoginLog() {
                 arr.push({ dev: d, name: (presence[d] && presence[d].name) || (typeof supervisorsProfiles !== 'undefined' && supervisorsProfiles && supervisorsProfiles[d]) || 'مشرف', role: 'unknown', mid: '', mname: '', at: 0, legacy: 1 });
             });
         } catch (e) { }
+        var __rvk = (appData.supRevoked && typeof appData.supRevoked === 'object') ? appData.supRevoked : {};
+        Object.keys(__rvk).forEach(function (d) {
+            if (seen[d]) return; seen[d] = 1;
+            arr.push({ dev: d, name: (__rvk[d] && __rvk[d].name) || 'مشرف', role: 'private', mid: '', mname: '', at: Number(__rvk[d] && __rvk[d].at) || 0, revoked: 1 });
+        });
         arr = arr.filter(function (r) { return !(appData.owners && appData.owners[r.dev]); });
         arr = arr.filter(function (r) { return !q || pdHas(r.name + ' ' + r.mname + ' ' + llRole(r.role, r.role === 'private' && anyPromo(r.dev)), q); });
         var ord = function (r) { return r.role === 'general' ? 0 : (r.role === 'private' ? 1 : 2); };
@@ -9182,7 +9196,9 @@ function v6SupOpen(dev) {
             + '<button type="button" class="v5-btn" style="background:#b45309" onclick="v6SupRemove()"><i class="fa-solid fa-user-minus"></i> إزالة من الإشراف</button>'
             + (bl
                 ? '<button type="button" class="v5-btn" style="background:#047857" onclick="v6SupUnblock()"><i class="fa-solid fa-unlock"></i> إلغاء الحظر</button>'
-                : '<button type="button" class="v5-btn" style="background:#dc2626" onclick="v6SupBlock()"><i class="fa-solid fa-ban"></i> حظر من التطبيق</button>');
+                : '<button type="button" class="v5-btn" style="background:#dc2626" onclick="v6SupBlock()"><i class="fa-solid fa-ban"></i> حظر من التطبيق (يمنعه من الفتح)</button>')
+            + '<button type="button" class="v5-btn" style="background:#7f1d1d" onclick="v6SupPurge()"><i class="fa-solid fa-trash-can"></i> إزالة من التطبيق (حذف بياناته)</button>'
+            + '<div style="font-size:10px;line-height:1.7;color:#94a3b8;font-weight:700;margin-top:8px">الحظر بيمنعه من فتح التطبيق لحد ما تلغيه. الإزالة بتحذف بياناته من المشرفين، ولو رجع يسجّل نفسه تاني هيشتغل عادي.</div>';
     }
     html += '<button type="button" class="v5-btn" style="background:#e2e8f0;color:#334155" onclick="v6SupCloseSheet()">إغلاق</button>';
     v5Modal('v6SupSheet', html);
@@ -9217,17 +9233,26 @@ function v6SupRemove() {
     var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
     v6SupConfirm('إزالة من الإشراف', 'هيتشال إشراف «' + nm + '» على المساجد، وحسابه هيفضل في التطبيق من غير صلاحيات إشراف.', 'إزالة', function () {
         v6SupDropFromMosques(dev);
-        commitOp(mkOp('supRevoke', { tdev: dev }));
+        commitOp(mkOp('supRevoke', { tdev: dev, tname: nm }));
         v6SupCloseSheet(); showToast('تم إلغاء إشراف «' + nm + '»', 'success'); try { renderLoginLog(); } catch (e) { }
     }, '#b45309');
 }
 function v6SupBlock() {
     var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
-    v6SupConfirm('حظر من التطبيق', 'هيتقفل التطبيق على «' + nm + '» من الجهاز ده، وهيتشال إشرافه. تقدر تلغي الحظر في أي وقت.', 'حظر', function () {
+    v6SupConfirm('حظر من التطبيق', 'هيتقفل التطبيق على «' + nm + '» من الجهاز ده ومش هيعرف يفتحه ولا يسجّل نفسه تاني، وهيتشال إشرافه. مش هيرجع غير لما تلغي الحظر من نفس المكان.', 'حظر', function () {
         v6SupDropFromMosques(dev);
         commitOp(mkOp('blockSet', { tdev: dev, tname: nm }));
         v6SupCloseSheet(); showToast('تم حظر «' + nm + '»', 'success'); try { renderLoginLog(); } catch (e) { }
     }, '#dc2626');
+}
+function v6SupPurge() {
+    var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
+    v6SupConfirm('إزالة من التطبيق', 'هيتشال «' + nm + '» من بيانات المشرفين: اسمه، إشرافه على أي مسجد، وسجل دخوله. ده مش حظر: لو دخل تاني وسجّل نفسه هيرجع يستخدم التطبيق عادي.', 'إزالة', function () {
+        v6SupDropFromMosques(dev);
+        commitOp(mkOp('supPurge', { tdev: dev, tname: nm }));
+        try { if (typeof usersRef !== 'undefined' && usersRef && usersRef.child) usersRef.child(dev).remove(); } catch (e) { }
+        v6SupCloseSheet(); showToast('تمت إزالة «' + nm + '» من التطبيق', 'success'); try { renderLoginLog(); } catch (e) { }
+    }, '#7f1d1d');
 }
 function v6SupUnblock() {
     var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
