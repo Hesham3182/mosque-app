@@ -2483,6 +2483,7 @@ body > main, main #participantsView {
         function v6Block(op) {
             const T = op && op.type; if (!T || v6IsGeneral()) return null;
             if (T === 'setCode' || T === 'delCode' || T === 'delM' || T === 'resetHistory' || T === 'prunePerm' || T === 'delResetEvent' || T === 'pointReasonAdd' || T === 'pointReasonEdit' || T === 'pointReasonDelete') return { admin: true };
+            if (T === 'blockSet' || T === 'blockDel' || T === 'supRevoke' || T === 'supUnrevoke') return { admin: true };
             if (T === 'addSup' || T === 'delSup' || T === 'addM' || T === 'seedCodes' || T === 'loginLog' || T === 'supRegSet' || T === 'supRegDel') return null;
             if ((T === 'pr_add' || T === 'pr_cancel') && typeof prIsSupSomewhere === 'function' && prIsSupSomewhere()) return null;
             for (const mid of v6OpMosques(op)) if (!v6IsAuthorized(mid)) { if (typeof prCrossOk === 'function' && prCrossOk(op)) continue; return { mid }; }
@@ -3459,6 +3460,24 @@ body > main, main #participantsView {
             }
             else if (T === 'supRegDel') {
                 const dev = String(op.dev || ''); if (st.supReg && typeof st.supReg === 'object' && !Array.isArray(st.supReg) && st.supReg[dev]) delete st.supReg[dev];
+            }
+            else if (T === 'blockSet') {
+                const dev = String(op.tdev || ''); if (!/^[\w-]+$/.test(dev)) return st;
+                const bl = (st.blocked && typeof st.blocked === 'object' && !Array.isArray(st.blocked)) ? st.blocked : (st.blocked = {});
+                bl[dev] = { name: cleanName(op.tname || 'مشرف', SUP_NAME_MAX) || 'مشرف', at: Number(op.ts) || 0 };
+                if (st.supReg && typeof st.supReg === 'object' && st.supReg[dev]) delete st.supReg[dev];
+            }
+            else if (T === 'blockDel') {
+                const dev = String(op.tdev || ''); if (st.blocked && typeof st.blocked === 'object' && st.blocked[dev]) delete st.blocked[dev];
+            }
+            else if (T === 'supRevoke') {
+                const dev = String(op.tdev || ''); if (!/^[\w-]+$/.test(dev)) return st;
+                const rv = (st.supRevoked && typeof st.supRevoked === 'object' && !Array.isArray(st.supRevoked)) ? st.supRevoked : (st.supRevoked = {});
+                rv[dev] = { at: Number(op.ts) || 0, by: cleanName(op.sup || 'مشرف', SUP_NAME_MAX) || 'مشرف' };
+                if (st.supReg && typeof st.supReg === 'object' && st.supReg[dev]) delete st.supReg[dev];
+            }
+            else if (T === 'supUnrevoke') {
+                const dev = String(op.tdev || ''); if (st.supRevoked && typeof st.supRevoked === 'object' && st.supRevoked[dev]) delete st.supRevoked[dev];
             }
             else if (T === 'prunePerm') {
                 /* تنظيف السجل الدائم: يمسح الأقدم من cutoff (وأمان: لا يمسح أي حاجة أحدث من 7 أيام).
@@ -9015,6 +9034,7 @@ function v6RegWant() {
 function v6RegCheck() {
     try {
         if (typeof appData === 'undefined' || !appData.mosques || !navigator.onLine || typeof isLive !== 'function' || !isLive()) return;
+        if (appData.supRevoked && appData.supRevoked[deviceId]) return;
         var w = v6RegWant(); if (!w) return;
         var cur = (appData.supReg || {})[deviceId];
         if (cur && cur.name === w.name && cur.role === w.role && String(cur.mid || '') === w.mid) return;
@@ -9081,7 +9101,7 @@ function renderLoginLog() {
         if (!arr.length) { c.innerHTML = '<div class="text-center text-slate-400 text-xs py-10"><i class="fa-solid fa-user-slash text-3xl mb-3 opacity-50 block"></i><br>' + (q ? 'لا توجد نتائج مطابقة' : 'لا يوجد مشرفون مسجّلون حاليًا') + '</div>'; return; }
         c.innerHTML = '<div class="text-[11px] font-bold text-slate-400 pb-2">عدد المسجّلين حاليًا: ' + arr.length + '</div><div class="space-y-2">' + arr.map(function (r) {
             var promo = r.role === 'private' && (r.mid ? mosPromo(r.dev, r.mid) : anyPromo(r.dev));
-            return '<div class="ll-cur bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-extrabold text-sm text-slate-800 truncate">' + E(r.name) + (r.dev === deviceId ? ' <span class="text-[10px] text-emerald-600 font-black">(أنت)</span>' : '') + '</div><div class="text-[11px] text-slate-500 font-bold mt-0.5">' + E((r.role === 'general' ? 'كل المساجد' : (r.role === 'unknown' ? 'متصل الآن' : (r.mname ? ((/^(مسجد|جامع|مصلى)/.test(r.mname) ? '' : 'مسجد ') + r.mname) : 'غير مربوط بمسجد')))) + (r.at ? ' · منذ ' + E(getExactHistoryDate(r.at, '')) : '') + (r.legacy ? ' · نسخة قديمة' : '') + '</div></div><span class="shrink-0 text-[11px] font-black px-2.5 py-1 rounded-full ' + llRoleCls(r.role, promo) + '">' + llRole(r.role, promo) + '</span></div>';
+            return '<div class="ll-cur bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-extrabold text-sm text-slate-800 truncate">' + E(r.name) + (r.dev === deviceId ? ' <span class="text-[10px] text-emerald-600 font-black">(أنت)</span>' : '') + '</div><div class="text-[11px] text-slate-500 font-bold mt-0.5">' + E((r.role === 'general' ? 'كل المساجد' : (r.role === 'unknown' ? 'متصل الآن' : (r.mname ? ((/^(مسجد|جامع|مصلى)/.test(r.mname) ? '' : 'مسجد ') + r.mname) : 'غير مربوط بمسجد')))) + (r.at ? ' · منذ ' + E(getExactHistoryDate(r.at, '')) : '') + (r.legacy ? ' · نسخة قديمة' : '') + '</div></div><span class="shrink-0 text-[11px] font-black px-2.5 py-1 rounded-full ' + llRoleCls(r.role, promo) + '">' + llRole(r.role, promo) + '</span>' + v6SupRowTail(r) + '</div>';
         }).join('') + '</div>';
         return;
     }
@@ -9094,9 +9114,131 @@ function renderLoginLog() {
         if (r.t === 'h') return '<div class="text-[11px] font-bold text-slate-400">' + (q ? 'النتائج: ' + r.n + ' من ' : 'إجمالي العمليات: ') + (q ? r.all : r.n) + ' — بتتجمّع من أول تسجيل، والقديم بيتمسح مع تنظيف السجل الدائم</div>';
         var e = r.e, E2 = escapeHtml, isP = e.ev === 'promote';
         var what = isP ? 'رقّى نفسه إلى مشرف مرقّى' : ('سجّل دخول كـ' + llRole(e.role, e.promo) + (e.role !== 'general' && e.promo ? ' (كان مرقّى)' : ''));
-        return '<div class="ll-row bg-white p-3 rounded-2xl border ' + (isP ? 'border-amber-200' : 'border-slate-100') + ' shadow-sm"><div class="flex justify-between items-start gap-2"><div class="font-extrabold text-sm text-slate-800">' + E2(e.name || 'مشرف') + '</div><span class="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full ' + (isP ? 'bg-amber-50 text-amber-700' : llRoleCls(e.role, e.promo)) + '">' + (isP ? 'ترقية' : llRole(e.role, e.promo)) + '</span></div><div class="text-xs text-slate-600 font-bold mt-1">' + E2(what) + E2(e.role === 'general' && !isP ? '' : llMosque(e.mname)) + '</div><div class="text-[10px] font-bold text-slate-400 mt-1"><i class="fa-regular fa-clock"></i> ' + E2(getExactHistoryDate(e.ts, '')) + '</div></div>';
+        return '<div class="ll-row bg-white p-3 rounded-2xl border ' + (isP ? 'border-amber-200' : 'border-slate-100') + ' shadow-sm"><div class="flex justify-between items-start gap-2"><div class="font-extrabold text-sm text-slate-800">' + E2(e.name || 'مشرف') + '</div><span class="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full ' + (isP ? 'bg-amber-50 text-amber-700' : llRoleCls(e.role, e.promo)) + '">' + (isP ? 'ترقية' : llRole(e.role, e.promo)) + '</span>' + v6SupRowTail({ dev: e.dev, name: e.name, role: e.role, mid: e.mid, mname: e.mname }) + '</div><div class="text-xs text-slate-600 font-bold mt-1">' + E2(what) + E2(e.role === 'general' && !isP ? '' : llMosque(e.mname)) + '</div><div class="text-[10px] font-bold text-slate-400 mt-1"><i class="fa-regular fa-clock"></i> ' + E2(getExactHistoryDate(e.ts, '')) + '</div></div>';
     }, 'space-y-2 py-1');
 }
+/* ===== إدارة المشرفين (للمشرف العام): تعيين / إزالة من الإشراف / حظر ===== */
+var __v6SupRows = {}, __v6SupCur = '';
+function v6SupEsc(s) { return escapeHtml(String(s == null ? '' : s)); }
+function v6SupRowTail(r) {
+    try {
+        if (!r || !r.dev) return '';
+        var dev = String(r.dev).replace(/[^A-Za-z0-9_\-]/g, '');
+        if (!dev) return '';
+        __v6SupRows[dev] = { dev: dev, name: r.name || 'مشرف', role: r.role || 'unknown', mid: r.mid || '', mname: r.mname || '' };
+        var bl = !!(appData && appData.blocked && appData.blocked[dev]);
+        var rv = !!(appData && appData.supRevoked && appData.supRevoked[dev]);
+        var badge = bl ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">محظور</span>'
+            : (rv ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">موقوف</span>' : '');
+        return badge + '<button type="button" onclick="v6SupOpen(\'' + dev + '\')" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0" title="إدارة المشرف"><i class="fa-solid fa-ellipsis-vertical text-xs"></i></button>';
+    } catch (e) { return ''; }
+}
+function v6SupCloseSheet() { var x = document.getElementById('v6SupSheet'); if (x) x.remove(); }
+function v6SupOpen(dev) {
+    if (!v6IsGeneral()) { showToast('إدارة المشرفين للمشرف العام فقط', 'warning'); return; }
+    var r = __v6SupRows[dev] || { dev: dev, name: 'مشرف', role: 'unknown', mid: '', mname: '' };
+    __v6SupCur = dev;
+    var self = (dev === deviceId), isGen = (r.role === 'general');
+    var bl = !!(appData.blocked && appData.blocked[dev]);
+    var rv = !!(appData.supRevoked && appData.supRevoked[dev]);
+    var mosques = toArr(appData.mosques).filter(function (m) { return m && m.id; });
+    var opts = '<option value="">— اختر المسجد —</option>' + mosques.map(function (m) {
+        return '<option value="' + v6SupEsc(m.id) + '"' + (m.id === r.mid ? ' selected' : '') + '>' + v6SupEsc(m.name || 'مسجد') + '</option>';
+    }).join('');
+    var roleLine = isGen ? 'مشرف عام' : (r.mname ? ('مشرف على ' + (/^(مسجد|جامع|مصلى)/.test(r.mname) ? '' : 'مسجد ') + v6SupEsc(r.mname)) : 'غير مربوط بمسجد');
+    var html = '<div class="v5-ico"><i class="fa-solid fa-user-gear"></i></div>'
+        + '<div class="v5-t">' + v6SupEsc(r.name) + '</div>'
+        + '<p class="v5-p">' + roleLine + (bl ? ' · <b style="color:#dc2626">محظور من التطبيق</b>' : '') + (rv ? ' · <b style="color:#b45309">موقوف عن الإشراف</b>' : '') + '</p>';
+    if (self || isGen) {
+        html += '<p class="v5-note">' + (self ? 'هذا حسابك أنت.' : 'هذا حساب المشرف العام.') + ' لا يمكن تنفيذ إجراءات عليه.</p>';
+    } else {
+        html += '<div style="text-align:right;margin:2px 0 2px"><div style="font-size:11px;font-weight:800;color:#64748b;margin-bottom:5px">تعيين مشرفًا على مسجد</div>'
+            + '<select id="v6SupSel" style="width:100%;padding:10px;border-radius:12px;border:1px solid #cbd5e1;background:#fff;color:#0f2a3d;font-size:13px;font-weight:800;text-align:right;outline:none">' + opts + '</select></div>'
+            + '<button type="button" class="v5-btn" onclick="v6SupAssign()"><i class="fa-solid fa-user-check"></i> تعيين على المسجد المختار</button>'
+            + '<button type="button" class="v5-btn" style="background:#b45309" onclick="v6SupRemove()"><i class="fa-solid fa-user-minus"></i> إزالة من الإشراف</button>'
+            + (bl
+                ? '<button type="button" class="v5-btn" style="background:#047857" onclick="v6SupUnblock()"><i class="fa-solid fa-unlock"></i> إلغاء الحظر</button>'
+                : '<button type="button" class="v5-btn" style="background:#dc2626" onclick="v6SupBlock()"><i class="fa-solid fa-ban"></i> حظر من التطبيق</button>');
+    }
+    html += '<button type="button" class="v5-btn" style="background:#e2e8f0;color:#334155" onclick="v6SupCloseSheet()">إغلاق</button>';
+    v5Modal('v6SupSheet', html);
+}
+function v6SupConfirm(title, sub, okLabel, cb, color) {
+    var m = v5Modal('v6SupConfirm', '<div class="v5-ico"><i class="fa-solid fa-triangle-exclamation"></i></div>'
+        + '<div class="v5-t">' + v6SupEsc(title) + '</div><p class="v5-p">' + v6SupEsc(sub) + '</p>'
+        + '<button type="button" class="v5-btn" id="v6SupOk" style="background:' + (color || '#047857') + '">' + v6SupEsc(okLabel) + '</button>'
+        + '<button type="button" class="v5-btn" style="background:#e2e8f0;color:#334155" onclick="var x=document.getElementById(\'v6SupConfirm\');if(x)x.remove()">إلغاء</button>');
+    var ok = m.querySelector('#v6SupOk');
+    if (ok) ok.addEventListener('click', function () { var x = document.getElementById('v6SupConfirm'); if (x) x.remove(); try { cb(); } catch (e) { console.error(e); } });
+}
+function v6SupDropFromMosques(dev) {
+    toArr(appData.mosques).forEach(function (m) { if (m && m.sups && m.sups[dev]) commitOp(mkOp('delSup', { mid: m.id, dev: dev })); });
+}
+function v6SupAssign() {
+    var dev = __v6SupCur, sel = document.getElementById('v6SupSel'), mid = sel ? sel.value : '';
+    var r = __v6SupRows[dev] || {};
+    if (!dev || !mid) { showToast('اختر المسجد أولًا', 'warning'); return; }
+    var m = toArr(appData.mosques).find(function (x) { return x && x.id === mid; });
+    if (!m) { showToast('المسجد غير موجود', 'error'); return; }
+    var nm = r.name || 'مشرف';
+    v6SupConfirm('تعيين مشرف', 'هيصبح «' + nm + '» مشرفًا على ' + (m.name || 'المسجد') + '، وأي إشراف قديم له على مسجد تاني هيتشال.', 'تعيين', function () {
+        v6SupDropFromMosques(dev);
+        if (appData.supRevoked && appData.supRevoked[dev]) commitOp(mkOp('supUnrevoke', { tdev: dev }));
+        commitOp(mkOp('supRegSet', { dev: dev, role: 'private', mid: mid, mname: m.name || '', sup: nm }));
+        commitOp(mkOp('addSup', { mid: mid, dev: dev, sup: nm }));
+        v6SupCloseSheet(); showToast('تم تعيين «' + nm + '» مشرفًا على ' + (m.name || 'المسجد'), 'success'); try { renderLoginLog(); } catch (e) { }
+    });
+}
+function v6SupRemove() {
+    var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
+    v6SupConfirm('إزالة من الإشراف', 'هيتشال إشراف «' + nm + '» على المساجد، وحسابه هيفضل في التطبيق من غير صلاحيات إشراف.', 'إزالة', function () {
+        v6SupDropFromMosques(dev);
+        commitOp(mkOp('supRevoke', { tdev: dev }));
+        v6SupCloseSheet(); showToast('تم إلغاء إشراف «' + nm + '»', 'success'); try { renderLoginLog(); } catch (e) { }
+    }, '#b45309');
+}
+function v6SupBlock() {
+    var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
+    v6SupConfirm('حظر من التطبيق', 'هيتقفل التطبيق على «' + nm + '» من الجهاز ده، وهيتشال إشرافه. تقدر تلغي الحظر في أي وقت.', 'حظر', function () {
+        v6SupDropFromMosques(dev);
+        commitOp(mkOp('blockSet', { tdev: dev, tname: nm }));
+        v6SupCloseSheet(); showToast('تم حظر «' + nm + '»', 'success'); try { renderLoginLog(); } catch (e) { }
+    }, '#dc2626');
+}
+function v6SupUnblock() {
+    var dev = __v6SupCur, r = __v6SupRows[dev] || {}, nm = r.name || 'مشرف';
+    v6SupConfirm('إلغاء الحظر', 'هيرجع «' + nm + '» يقدر يستخدم التطبيق، لكن من غير إشراف لحد ما تعيّنه.', 'إلغاء الحظر', function () {
+        commitOp(mkOp('blockDel', { tdev: dev }));
+        v6SupCloseSheet(); showToast('تم إلغاء الحظر عن «' + nm + '»', 'success'); try { renderLoginLog(); } catch (e) { }
+    });
+}
+/* حظر الجهاز: شاشة إغلاق + منع أي كتابة من جهاز محظور */
+(function () {
+    function gate() {
+        try {
+            var b = (typeof appData !== 'undefined' && appData && appData.blocked) ? appData.blocked[deviceId] : null;
+            var ov = document.getElementById('v6BlockedOv');
+            if (!b) { if (ov) ov.remove(); return; }
+            if (ov) return;
+            ov = document.createElement('div'); ov.id = 'v6BlockedOv';
+            ov.style.cssText = 'position:fixed;inset:0;z-index:20000;background:#0b1c2b;color:#e8eef4;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;direction:rtl';
+            ov.innerHTML = '<div style="max-width:340px"><div style="font-size:46px;margin-bottom:14px">🚫</div>'
+                + '<div style="font-weight:900;font-size:18px;margin-bottom:10px">تم إيقاف حسابك عن استخدام التطبيق</div>'
+                + '<div style="font-size:13px;line-height:1.9;color:#a9b7c6">لو تعتقد إن ده خطأ، كلّم المشرف العام.</div></div>';
+            document.body.appendChild(ov);
+        } catch (e) { }
+    }
+    window.v6BlockedGate = gate;
+    setInterval(gate, 3000); setTimeout(gate, 1500);
+    var __origCommit = window.commitOp;
+    if (typeof __origCommit === 'function') {
+        window.commitOp = function (op) {
+            try { if (appData && appData.blocked && appData.blocked[deviceId]) { showToast('تم إيقاف حسابك عن استخدام التطبيق', 'error'); return false; } } catch (e) { }
+            return __origCommit.apply(this, arguments);
+        };
+    }
+})();
+
 </script>
 </body>
 </html>
